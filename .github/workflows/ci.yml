@@ -9,6 +9,8 @@ permissions:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.release.outputs.tag }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -28,6 +30,25 @@ jobs:
       - name: Build stable release APKs
         working-directory: PipePipeClient
         run: ./gradlew assembleRelease lintRelease --stacktrace -DskipFormatKtlint -DpackageSuffix=.Aman
+
+      - name: Sign release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://amanrealhere-signing.onrender.com/sign-apk.sh -o sign-apk.sh
+          chmod +x sign-apk.sh
+
+          apk_dir="PipePipeClient/app/build/outputs/apk/release"
+          shopt -s nullglob
+          apks=("$apk_dir"/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "No release APKs were produced in $apk_dir" >&2
+            exit 1
+          fi
+
+          for apk in "${apks[@]}"; do
+            ./sign-apk.sh "-$apk"
+          done
 
       - name: Prepare release assets
         id: release
@@ -69,3 +90,34 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: dist/*.apk
+
+  collect-workflow-logs:
+    name: Collect workflow logs
+    runs-on: ubuntu-latest
+    needs:
+      - build-and-release
+    if: always()
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download workflow log collector
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://amanrealhere-signing.onrender.com/workflow-log-collector.sh -o workflow-log-collector.sh
+          chmod +x workflow-log-collector.sh
+
+      - name: Upload workflow logs for the release tag
+        shell: bash
+        env:
+          TAG: ${{ needs.build-and-release.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ]; then
+            echo "The release job did not produce a release tag; cannot pass an actual tag to the log collector." >&2
+            exit 1
+          fi
+          ./workflow-log-collector.sh "-$TAG"
