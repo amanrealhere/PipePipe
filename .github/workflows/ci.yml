@@ -39,16 +39,13 @@ jobs:
           chmod +x sign-apk.sh
 
           apk_dir="PipePipeClient/app/build/outputs/apk/release"
-          shopt -s nullglob
-          apks=("$apk_dir"/*.apk)
-          if [ ${#apks[@]} -eq 0 ]; then
-            echo "No release APKs were produced in $apk_dir" >&2
+          apk="$apk_dir/PipePipe_5.7.0-arm64-v8a-release.apk"
+          if [ ! -f "$apk" ]; then
+            echo "Expected ARM64 release APK was not produced: $apk" >&2
+            find "$apk_dir" -maxdepth 1 -type f -name '*.apk' -print >&2
             exit 1
           fi
-
-          for apk in "${apks[@]}"; do
-            ./sign-apk.sh "-$apk"
-          done
+          ./sign-apk.sh "-$apk"
 
       - name: Prepare release assets
         id: release
@@ -59,24 +56,13 @@ jobs:
           mkdir -p dist
           apk_dir="PipePipeClient/app/build/outputs/apk/release"
 
-          shopt -s nullglob
-          apks=("$apk_dir"/*.apk)
-          if [ ${#apks[@]} -eq 0 ]; then
-            echo "No release APKs were produced in $apk_dir" >&2
+          apk="$apk_dir/PipePipe_5.7.0-arm64-v8a-release.apk"
+          if [ ! -f "$apk" ]; then
+            echo "Expected ARM64 release APK was not produced: $apk" >&2
+            find "$apk_dir" -maxdepth 1 -type f -name '*.apk' -print >&2
             exit 1
           fi
-
-          for apk in "${apks[@]}"; do
-            filename="$(basename "$apk")"
-            case "$filename" in
-              *arm64-v8a*) abi="arm64-v8a" ;;
-              *armeabi-v7a*) abi="armeabi-v7a" ;;
-              *x86_64*) abi="x86_64" ;;
-              *x86*) abi="x86" ;;
-              *) abi="universal" ;;
-            esac
-            cp "$apk" "dist/PipePipe-${abi}-${short_sha}.apk"
-          done
+          cp "$apk" "dist/PipePipe-arm64-v8a-${short_sha}.apk"
 
           echo "tag=PipePipe-${short_sha}" >> "$GITHUB_OUTPUT"
           echo "name=PipePipe ${short_sha}" >> "$GITHUB_OUTPUT"
