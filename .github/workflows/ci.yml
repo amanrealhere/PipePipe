@@ -46,7 +46,16 @@ jobs:
           cache-provider: enhanced
 
       - name: Set up Android SDK and NDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Meson and Ninja for the ARM64 AV1 build
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes meson ninja-build
 
       - name: Install ARM64 native build toolchain
         shell: bash
@@ -73,15 +82,20 @@ jobs:
           "$ANDROID_NDK_HOME/ndk-build" \
             NDK_LIBS_OUT=../libs APP_ABI=arm64-v8a -j4
 
-      - name: Fetch AV1 software decoder sources (libgav1)
+      - name: Build bundled AV1 software decoder (dav1d)
         shell: bash
         run: |
           set -euo pipefail
-          jni_dir="PipePipeClient/decoder-av1/src/main/jni"
+          av1_module_path="$(pwd)/PipePipeClient/decoder-av1/src/main"
+          jni_dir="$av1_module_path/jni"
           git clone --depth 1 --branch v0.9.0 \
             https://github.com/google/cpu_features.git "$jni_dir/cpu_features"
-          git clone --depth 1 --branch v0.16.3 \
-            https://chromium.googlesource.com/codecs/libgav1 "$jni_dir/libgav1"
+          git clone --depth 1 --branch 1.5.5 \
+            https://github.com/videolan/dav1d.git "$jni_dir/dav1d"
+          "$jni_dir/build_dav1d.sh" \
+            "$av1_module_path" \
+            "$ANDROID_NDK_HOME" \
+            "linux-x86_64"
 
       - name: Build stable release APKs
         working-directory: PipePipeClient
