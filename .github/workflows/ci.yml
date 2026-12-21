@@ -45,6 +45,44 @@ jobs:
         with:
           cache-provider: enhanced
 
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install ARM64 native build toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$sdk_root" ]; then
+            echo "Android SDK root was not configured by setup-android." >&2
+            exit 1
+          fi
+          sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$sdk_root/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "$sdk_root/ndk/28.2.13676358" >> "$GITHUB_PATH"
+
+      - name: Build bundled VP9 software decoder (libvpx)
+        shell: bash
+        run: |
+          set -euo pipefail
+          jni_dir="PipePipeClient/decoder-vp9/src/main/jni"
+          git clone --depth 1 --branch v1.13.1 \
+            https://chromium.googlesource.com/webm/libvpx "$jni_dir/libvpx"
+          cd "$jni_dir"
+          ./generate_libvpx_android_configs.sh
+          "$ANDROID_NDK_HOME/ndk-build" \
+            NDK_LIBS_OUT=../libs APP_ABI=arm64-v8a -j4
+
+      - name: Fetch AV1 software decoder sources (libgav1)
+        shell: bash
+        run: |
+          set -euo pipefail
+          jni_dir="PipePipeClient/decoder-av1/src/main/jni"
+          git clone --depth 1 --branch v0.9.0 \
+            https://github.com/google/cpu_features.git "$jni_dir/cpu_features"
+          git clone --depth 1 --branch v0.16.3 \
+            https://chromium.googlesource.com/codecs/libgav1 "$jni_dir/libgav1"
+
       - name: Build stable release APKs
         working-directory: PipePipeClient
         run: ./gradlew assembleRelease lintRelease --build-cache --stacktrace -DskipFormatKtlint -DpackageSuffix=.Aman
