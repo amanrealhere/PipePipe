@@ -92,7 +92,7 @@ jobs:
             https://github.com/google/cpu_features.git "$jni_dir/cpu_features"
           git clone --depth 1 --branch 1.5.5 \
             https://github.com/videolan/dav1d.git "$jni_dir/dav1d"
-          "$jni_dir/build_dav1d.sh" \
+          bash "$jni_dir/build_dav1d.sh" \
             "$av1_module_path" \
             "$ANDROID_NDK_HOME" \
             "linux-x86_64"
@@ -182,11 +182,7 @@ jobs:
       - name: Upload workflow logs for the release tag
         shell: bash
         env:
-          TAG: ${{ needs.build-and-release.outputs.release_tag }}
+          TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          if [ -z "$TAG" ]; then
-            echo "The release job did not produce a release tag; cannot pass an actual tag to the log collector." >&2
-            exit 1
-          fi
-          ./workflow-log-collector.sh "-$TAG"
+          bash ./workflow-log-collector.sh "-$TAG"
