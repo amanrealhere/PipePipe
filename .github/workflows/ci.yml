@@ -1,7 +1,21 @@
 name: Stable APK Release
+run-name: ${{ inputs.run_title }}
 
 on:
   workflow_dispatch:
+    inputs:
+      run_title:
+        description: Display name for this workflow run
+        required: true
+        type: string
+      release_tag:
+        description: GitHub release tag to create
+        required: true
+        type: string
+      release_notes:
+        description: Release notes to publish with the APK
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -25,11 +39,15 @@ jobs:
         with:
           java-version: 25
           distribution: temurin
-          cache: gradle
+
+      - name: Set up enhanced Gradle caching
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: enhanced
 
       - name: Build stable release APKs
         working-directory: PipePipeClient
-        run: ./gradlew assembleRelease lintRelease --stacktrace -DskipFormatKtlint -DpackageSuffix=.Aman
+        run: ./gradlew assembleRelease lintRelease --build-cache --stacktrace -DskipFormatKtlint -DpackageSuffix=.Aman
 
       - name: Sign release APKs
         shell: bash
@@ -50,9 +68,21 @@ jobs:
       - name: Prepare release assets
         id: release
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RUN_TITLE: ${{ inputs.run_title }}
         run: |
           set -euo pipefail
           short_sha="${GITHUB_SHA::7}"
+          release_tag="${RELEASE_TAG}"
+          if [ -z "$release_tag" ] || ! git check-ref-format "refs/tags/$release_tag"; then
+            echo "Invalid or empty release tag: $release_tag" >&2
+            exit 1
+          fi
+          if [ -z "${RUN_TITLE}" ]; then
+            echo "The workflow run title must not be empty." >&2
+            exit 1
+          fi
           mkdir -p dist
           apk_dir="PipePipeClient/app/build/outputs/apk/release"
 
@@ -64,8 +94,8 @@ jobs:
           fi
           cp "$apk" "dist/PipePipe-arm64-v8a-${short_sha}.apk"
 
-          echo "tag=PipePipe-${short_sha}" >> "$GITHUB_OUTPUT"
-          echo "name=PipePipe ${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "name=$RUN_TITLE" >> "$GITHUB_OUTPUT"
 
       - name: Publish APKs as a GitHub Release
         uses: softprops/action-gh-release@v2
@@ -73,7 +103,8 @@ jobs:
           tag_name: ${{ steps.release.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: ${{ steps.release.outputs.name }}
-          generate_release_notes: true
+          body: ${{ inputs.release_notes }}
+          generate_release_notes: false
           fail_on_unmatched_files: true
           files: dist/*.apk
 
